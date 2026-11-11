@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, field_validator
 
-from metabase_sync.errors import UnresolvedReferenceError
+from metabase_sync.errors import ApiError, UnresolvedReferenceError
 from metabase_sync.format.representations import (
     CARD,
     COLLECTION,
@@ -246,12 +246,20 @@ def manageable(collections: list[RemoteItem]) -> dict[int, list[RemoteItem]]:
     return chains
 
 
+def _listing(client: MetabaseClient, name: str) -> list[dict[str, Any]]:
+    path, query = LISTINGS[name]
+    try:
+        return rows(client.get(path, **query))
+    except ApiError as error:
+        if name == "users" and error.status == 403:
+            return []  # only admins may list users; subscription recipients then go by email
+        raise
+
+
 def fetch_index(
     client: MetabaseClient, roots: set[str] | None = None, snippets: bool = True
 ) -> Index:
-    listed = client.map(
-        lambda listing: rows(client.get(listing[0], **listing[1])), LISTINGS.values()
-    )
+    listed = client.map(lambda name: _listing(client, name), LISTINGS)
     raw = dict(zip(LISTINGS, listed, strict=True))
     collections = raw["collections"] + raw["archived collections"]
     cards = raw["cards"] + raw["archived cards"]

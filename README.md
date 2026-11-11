@@ -9,12 +9,12 @@ Based on [metabase-sync](https://github.com/novucs/metabase-sync) by [novucs](ht
 Install from a tag of this repo (Python 3.12+); the CLI is `mbs`, which is `metabase-sync` plus the commands below:
 
 ```bash
-uv add "sync-metabase @ git+https://github.com/philjhowson/sync-metabase@v1.3.0"
+uv add "sync-metabase @ git+https://github.com/philjhowson/sync-metabase@v1.3.1"
 ```
 
 ### Branch previews
 
-A draft copy of the managed collection inside a drafts collection, so the real collection changes only through `apply`. The key that previews needs no rights on the real collection: give its group Curate on the drafts collection (plus View on the managed one, if the same key also runs `plan`). Each repo can keep its previews in its own subcollection of the drafts collection (`--folder`, created if missing). `--parent` takes the drafts collection's name or entity id.
+A draft copy of the managed collection inside a drafts collection, so the real collection changes only through `apply`. The key that previews needs no rights on the real collection: give its group Curate on the drafts collection (plus View on the managed one, if the same key also runs `plan`). It needs no admin rights: without them, users aren't listed and subscription recipients are sent by email address. Each repo can keep its previews in its own subcollection of the drafts collection (`--folder`, created if missing). `--parent` takes the drafts collection's name or entity id.
 
 ```bash
 mbs preview apply   --parent "🚧 Drafts" --folder sales --name "🚧 my-branch"   # files -> preview

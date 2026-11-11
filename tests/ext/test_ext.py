@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from metabase_sync.errors import ApiError
 from metabase_sync.ext import preview as pv
 from metabase_sync.ext import sqltag
 from metabase_sync.format.representations.card import Card
 from metabase_sync.format.representations.collection import Collection
 from metabase_sync.format.representations.dashboard import Dashboard
+from metabase_sync.metabase.client import MetabaseClient
+from metabase_sync.metabase.index import fetch_index
+from metabase_sync.settings import Settings
 from metabase_sync.store import tree, yamlio
 from metabase_sync.store.tree import LocalTree, read_tree
 
@@ -135,3 +139,21 @@ def test_items_renamed_in_the_files_keep_their_preview_ids(tmp_path):
     matched = pv.match(local, TOP, prev, "p" * 21)
     assert set(matched) == set(REAL)
     assert len(set(matched.values())) == len(REAL)
+
+
+class NotAdmin(MetabaseClient):
+    def __init__(self) -> None:
+        super().__init__(
+            Settings.model_validate({"url": "http://mb.test", "api_key": "k"})
+        )
+
+    def get(self, path: str, **params: str) -> object:
+        if path == "/api/session/properties":
+            return {"version": {"tag": "v0.65.3"}}
+        if path == "/api/user":
+            raise ApiError("GET", path, 403, "You don't have permissions to do that.")
+        return []
+
+
+def test_a_key_that_may_not_list_users_still_indexes():
+    assert fetch_index(NotAdmin()).users == {}
