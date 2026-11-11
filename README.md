@@ -9,25 +9,22 @@ Based on [metabase-sync](https://github.com/novucs/metabase-sync) by [novucs](ht
 Install from a tag of this repo (Python 3.12+); the CLI is `mbs`, which is `metabase-sync` plus the commands below:
 
 ```bash
-uv add "sync-metabase @ git+https://github.com/philjhowson/sync-metabase@v1.2.0"
+uv add "sync-metabase @ git+https://github.com/philjhowson/sync-metabase@v1.3.0"
 ```
 
 ### Branch previews
 
-A draft copy of the managed collection inside one user's personal collection, so only that user and Metabase admins can see it. Stakeholders never see unreviewed dashboards; the real collection changes only through `apply`.
+A draft copy of the managed collection inside a drafts collection, so the real collection changes only through `apply`. The key that previews needs no rights on the real collection: give its group Curate on the drafts collection (plus View on the managed one, if the same key also runs `plan`). Each repo can keep its previews in its own subcollection of the drafts collection (`--folder`, created if missing). `--parent` takes the drafts collection's name or entity id.
 
 ```bash
-mbs preview apply   --owner alice@example.com --name "🚧 sales @ my-branch"   # files -> preview
-mbs preview export  --owner alice@example.com --name "🚧 sales @ my-branch"   # preview -> files
-mbs preview destroy --name "🚧 sales @ my-branch"                             # archive it (every owner's)
+mbs preview apply   --parent "🚧 Drafts" --folder sales --name "🚧 my-branch"   # files -> preview
+mbs preview destroy --parent "🚧 Drafts" --folder sales --name "🚧 my-branch"   # archive it
 ```
 
 - Needs exactly one collection under `collections:` in `metabase-sync.yaml`.
 - Previewing again updates the same items; items removed from the files are archived in the preview.
-- `export` brings edits made in the preview back into the files with the real entity ids, so `plan` shows them as changes to the real collection. Items are matched by path, then by content, so renames survive; an item both renamed and edited comes back as new.
 - Subscriptions are left out of previews, so nothing is sent.
-- `--create-owner` creates a missing Metabase user. A user who has never logged in has no personal collection yet, and preview stops.
-- `METABASE_PREVIEW_OWNER` and `METABASE_PREVIEW_NAME` can replace the flags.
+- `METABASE_PREVIEW_PARENT`, `METABASE_PREVIEW_FOLDER`, and `METABASE_PREVIEW_NAME` can replace the flags.
 
 ### Archiving items the files never had
 

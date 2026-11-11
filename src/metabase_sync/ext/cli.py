@@ -14,17 +14,25 @@ from metabase_sync.settings import load_settings
 
 app = core.app
 preview = typer.Typer(
-    help="Drafts in a user's personal collection: only they and admins see them.",
+    help="Drafts of the files in a drafts collection, never in the real one.",
     no_args_is_help=True,
 )
 app.add_typer(preview, name="preview")
 
-Owner = Annotated[
+Parent = Annotated[
     str,
     typer.Option(
-        "--owner",
-        envvar="METABASE_PREVIEW_OWNER",
-        help="Email of the user whose personal collection holds the preview.",
+        "--parent",
+        envvar="METABASE_PREVIEW_PARENT",
+        help="Drafts collection that holds previews, by name or entity id.",
+    ),
+]
+Folder = Annotated[
+    str | None,
+    typer.Option(
+        "--folder",
+        envvar="METABASE_PREVIEW_FOLDER",
+        help="Subcollection of --parent for this repo's previews; created if missing.",
     ),
 ]
 Name = Annotated[
@@ -32,58 +40,36 @@ Name = Annotated[
     typer.Option(
         "--name",
         envvar="METABASE_PREVIEW_NAME",
-        help="Preview collection name, e.g. '🚧 repo @ branch'.",
+        help="Preview collection name, e.g. '🚧 my-branch'.",
     ),
 ]
 
 
-@preview.command("apply", help="Copy the files into the owner's preview collection.")
+@preview.command("apply", help="Copy the files into the preview collection.")
 def preview_apply(
-    owner: Owner,
+    parent: Parent,
     name: Name,
-    create_owner: Annotated[
-        bool, typer.Option(help="Create the Metabase user if missing.")
-    ] = False,
+    folder: Folder = None,
     root: core.Root = None,
     verbose: core.Verbose = False,
     debug: core.Debug = False,
 ) -> None:
     root = core._start(root, verbose, debug)
     with core._client(root) as client:
-        done = pv.apply(client, root, owner, name, create_owner)
+        done = pv.apply(client, root, parent, name, folder)
     for action, kind, item in done:
         core.out.print(f"  {action} {kind} {item!r}", markup=False)
-    core.out.print(f"Preview {name!r} for {owner}: {len(done)} changes.", markup=False)
-
-
-@preview.command(
-    "export",
-    help="Pull the owner's preview back into the files, keeping real entity ids.",
-)
-def preview_export(
-    owner: Owner,
-    name: Name,
-    root: core.Root = None,
-    verbose: core.Verbose = False,
-    debug: core.Debug = False,
-) -> None:
-    root = core._start(root, verbose, debug)
-    with core._client(root) as client:
-        changes = pv.export(client, root, owner, name)
-    core._print_files(changes)
+    n = len(done)
+    core.out.print(
+        f"Preview {name!r}: {n} change{'' if n == 1 else 's'}.", markup=False
+    )
 
 
 @preview.command("destroy", help="Archive the preview collection.")
 def preview_destroy(
+    parent: Parent,
     name: Name,
-    owner: Annotated[
-        str | None,
-        typer.Option(
-            "--owner",
-            envvar="METABASE_PREVIEW_OWNER",
-            help="Only this owner's; default every owner's.",
-        ),
-    ] = None,
+    folder: Folder = None,
     root: core.Root = None,
     verbose: core.Verbose = False,
     debug: core.Debug = False,
@@ -92,7 +78,7 @@ def preview_destroy(
     with MetabaseClient(
         load_settings(root)
     ) as client:  # no files needed: CI runs it after the branch is gone
-        gone = pv.destroy(client, name, owner)
+        gone = pv.destroy(client, parent, name, folder)
     core.out.print(f"Archived {len(gone)} preview(s) named {name!r}.", markup=False)
 
 

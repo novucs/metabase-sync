@@ -1,19 +1,17 @@
-"""Branch previews: a copy of the scoped collection inside one user's personal collection, so only
-that user and admins can see it. Metabase assigns its own entity ids on create, so preview items are
-matched to the files by path: previewing again updates them in place, and exporting a preview maps
-them back to the real ids. Nothing is written to the repo's state."""
+"""Branch previews: a copy of the scoped collection inside a drafts collection (`parent`, optionally in a
+`folder` subcollection per repo), so a key that may only curate the drafts can preview. Metabase assigns
+its own entity ids on create, so preview items are matched to the files by path: previewing again updates
+them in place. Nothing is written to the repo's state or files."""
 
 from __future__ import annotations
 
 import json
-import re
 import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from metabase_sync.errors import ConfigError, ValidationFailed
-from metabase_sync.ext._seams import personal
 from metabase_sync.format import representations
 from metabase_sync.format.representations import (
     CARD,
@@ -28,7 +26,7 @@ from metabase_sync.ids import is_entity_id, new_entity_id
 from metabase_sync.metabase.client import MetabaseClient
 from metabase_sync.metabase.index import fetch_index, rows
 from metabase_sync.store import tree
-from metabase_sync.store.tree import CONFIG, Changes, Entity, LocalTree, read_tree
+from metabase_sync.store.tree import CONFIG, Entity, LocalTree, read_tree
 from metabase_sync.sync import commands as wf
 
 Done = list[tuple[str, str, str]]
@@ -177,59 +175,40 @@ def _local(root: Path) -> tuple[LocalTree, str]:
 
 
 def _collections(client: MetabaseClient) -> list[dict[str, Any]]:
-    return rows(
-        client.get(
-            "/api/collection", archived="false", exclude_other_user_collections="false"
-        )
-    )
+    return rows(client.get("/api/collection", archived="false"))
 
 
-def owner_collection(
-    client: MetabaseClient, email: str, create: bool = False
-) -> dict[str, Any]:
-    users = rows(client.get("/api/user", status="all"))
-    user = next(
-        (u for u in users if str(u.get("email", "")).lower() == email.lower()), None
-    )
-    if user is None:
-        if not create:
-            raise ConfigError(
-                f"no Metabase user {email}", hint="Pass --create-owner to create it"
-            )
-        first, *rest = re.split(r"[._+]", email.split("@")[0])
-        user = client.post(
-            "/api/user",
-            {
-                "first_name": first.title(),
-                "last_name": " ".join(p.replace("-", " ").title() for p in rest)
-                or first.title(),
-                "email": email,
-            },
-        )
-    elif not user.get("is_active", True):
-        raise ConfigError(f"Metabase user {email} is deactivated")
-    found = next(
-        (c for c in _collections(client) if c.get("personal_owner_id") == user["id"]),
-        None,
-    )
-    if found is None or not found.get("entity_id"):
-        raise ConfigError(
-            f"{email} has no personal collection yet",
-            hint="Log in to Metabase once, then preview again",
-        )
-    return found
-
-
-def _in(c: dict[str, Any], parents: set[int]) -> bool:
-    loc = str(c.get("location", "")).strip("/")
-    return loc.isdigit() and int(loc) in parents
+def _in(c: dict[str, Any], parent: int) -> bool:
+    loc = str(c.get("location", "")).strip("/").split("/")
+    return loc[-1] == str(parent)
 
 
 def find(client: MetabaseClient, name: str, parent: int) -> dict[str, Any] | None:
     return next(
-        (c for c in _collections(client) if c.get("name") == name and _in(c, {parent})),
+        (c for c in _collections(client) if c.get("name") == name and _in(c, parent)),
         None,
     )
+
+
+def home(
+    client: MetabaseClient, parent: str, folder: str | None, create: bool = False
+) -> dict[str, Any] | None:
+    """The collection previews go in: `parent` (entity id or name), or its subcollection `folder`."""
+    hits = [
+        c for c in _collections(client) if parent in (c.get("entity_id"), c.get("name"))
+    ]
+    if len(hits) != 1:
+        raise ConfigError(
+            f"{len(hits)} collections the key can see match {parent!r}; previews need exactly one",
+            hint="Set METABASE_PREVIEW_PARENT to the drafts collection's name or entity id",
+        )
+    top = hits[0]
+    if not folder:
+        return top
+    found = find(client, folder, top["id"])
+    if found is None and create:
+        found = client.post("/api/collection", {"name": folder, "parent_id": top["id"]})
+    return found
 
 
 def _scratch(root: Path, scope: str) -> Path:
@@ -248,19 +227,18 @@ def _pull(client: MetabaseClient, root: Path, scope: str) -> LocalTree:
 def apply(
     client: MetabaseClient,
     root: Path,
-    owner: str,
+    parent: str,
     name: str,
-    create_owner: bool = False,
+    folder: str | None = None,
 ) -> Done:
     local, top = _local(root)
-    parent = owner_collection(client, owner, create_owner)
-    existing = find(client, name, parent["id"])
-    roots: set[str] = set()
+    at = home(client, parent, folder, create=True)
+    assert at is not None
+    existing = find(client, name, at["id"])
     done: Done = []
-    with tempfile.TemporaryDirectory() as t, personal(roots):
+    with tempfile.TemporaryDirectory() as t:
         matched: dict[str, str] = {}
         if existing:
-            roots.add(existing["entity_id"])
             current = _pull(client, Path(t) / "current", existing["entity_id"])
             matched = match(local, top, current, existing["entity_id"])
         real_top = local.entities[top].data
@@ -270,12 +248,11 @@ def apply(
             update={
                 "entity_id": top_id,
                 "name": name,
-                "parent_id": parent["entity_id"],
-                "description": f"Preview, not live. Remove: mbs preview destroy --name '{name}'",
+                "parent_id": at["entity_id"],
+                "description": "Preview, not live: archived when its branch is deleted.",
             }
         )
         content, _ = translate(local, top, matched | {top: top_id}, top_data)
-        roots.add(top_id)
         scratch = _scratch(Path(t) / "preview", top_id)
         for p, text in tree.render(content).items():
             (scratch / p).parent.mkdir(parents=True, exist_ok=True)
@@ -292,10 +269,8 @@ def apply(
         final = next(
             e.entity_id
             for e in after.entities.values()
-            if isinstance(e.data, Collection)
-            and e.data.parent_id == parent["entity_id"]
+            if isinstance(e.data, Collection) and e.data.parent_id == at["entity_id"]
         )
-        roots.add(final)
         keep = set(after.entities)
         idx = fetch_index(client, {final})
     for kind in (CARD, DASHBOARD, COLLECTION):
@@ -306,39 +281,13 @@ def apply(
     return done
 
 
-def export(client: MetabaseClient, root: Path, owner: str, name: str) -> Changes:
-    local, top = _local(root)
-    existing = find(client, name, owner_collection(client, owner)["id"])
-    if existing is None:
-        raise ConfigError(
-            f"no preview {name!r} for {owner}", hint="Run `mbs preview apply` first"
-        )
-    scope = existing["entity_id"]
-    with tempfile.TemporaryDirectory() as t, personal({scope}):
-        got = _pull(client, Path(t), scope)
-    content, _ = translate(
-        got, scope, match(got, scope, local, top), local.entities[top].data
-    )
-    content += [e for e in local.entities.values() if e.kind == SUBSCRIPTION]
-    laid = tree.layout(content)
-    moves = {
-        old.path: laid[eid]
-        for eid, old in local.entities.items()
-        if old.path and eid in laid
-    }
-    rendered, before = tree.render(content), tree.current_files(root)
-    tree.write_tree(root, rendered, local.state, moves)
-    return tree.changes(before, rendered, moves)
-
-
-def destroy(client: MetabaseClient, name: str, owner: str | None = None) -> list[str]:
-    """Archive the preview called `name`: the owner's, or every owner's when owner is None."""
-    cols = _collections(client)
-    if owner:
-        parents = {owner_collection(client, owner)["id"]}
-    else:
-        parents = {c["id"] for c in cols if c.get("personal_owner_id")}
-    hits = [c for c in cols if c.get("name") == name and _in(c, parents)]
-    for c in hits:
-        client.put(f"/api/collection/{c['id']}", {"archived": True})
-    return [str(c["name"]) for c in hits]
+def destroy(
+    client: MetabaseClient, parent: str, name: str, folder: str | None = None
+) -> list[str]:
+    """Archive the preview called `name`; nothing to do when it or its folder doesn't exist."""
+    at = home(client, parent, folder)
+    hit = find(client, name, at["id"]) if at else None
+    if hit is None:
+        return []
+    client.put(f"/api/collection/{hit['id']}", {"archived": True})
+    return [str(hit["name"])]
