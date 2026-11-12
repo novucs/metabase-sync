@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from metabase_sync.errors import ApiError
+from metabase_sync.ext import owner, sqltag
 from metabase_sync.ext import preview as pv
-from metabase_sync.ext import sqltag
 from metabase_sync.format.representations.card import Card
 from metabase_sync.format.representations.collection import Collection
 from metabase_sync.format.representations.dashboard import Dashboard
@@ -126,6 +126,16 @@ def test_tag_sets_the_first_line_once(tmp_path):
     sql = card.dataset_query["stages"][0]["native"]
     assert sql == "-- mb:repo=repo card=repo/health/runs\nselect 1"
     assert sqltag.tag(root, "repo", check=True) == []
+
+
+def test_owner_flags_only_cards_tagged_for_another_repo(tmp_path):
+    root = repo(tmp_path)
+    untagged = read_tree(root).entities[CARD].data
+    sqltag.tag(root, "repo")
+    tagged = read_tree(root).entities[CARD].data
+    assert isinstance(untagged, Card) and isinstance(tagged, Card)
+    assert owner.foreign([untagged, tagged], "repo") == {}
+    assert owner.foreign([untagged, tagged], "other") == {"repo": ["runs"]}
 
 
 def test_items_renamed_in_the_files_keep_their_preview_ids(tmp_path):

@@ -1,4 +1,4 @@
-"""`mbs`: the upstream CLI plus `preview` and `tag`."""
+"""`mbs`: the upstream CLI plus `preview`, `tag`, and `owner`."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from metabase_sync import cli as core
+from metabase_sync.ext import owner as ow
 from metabase_sync.ext import preview as pv
 from metabase_sync.ext import sqltag
 from metabase_sync.metabase.client import MetabaseClient
@@ -100,6 +101,31 @@ def tag(
         core.out.print(f"  {'needs tag' if check else 'tagged'} {path}", markup=False)
     if check and changed:
         raise typer.Exit(2)
+
+
+@app.command(
+    help="Exit 1 if a SQL card in the managed collections is tagged for another repo."
+)
+def owner(
+    repo: Annotated[str, typer.Option("--repo", envvar="METABASE_SYNC_REPO")],
+    root: core.Root = None,
+    verbose: core.Verbose = False,
+    debug: core.Debug = False,
+) -> None:
+    root = core._start(root, verbose, debug)
+    with core._client(root) as client:
+        others = ow.check(client, root, repo)
+    for other, names in sorted(others.items()):
+        core.out.print(
+            f"  {len(names)} card(s) tagged mb:repo={other}, e.g. {min(names)!r}",
+            markup=False,
+        )
+    if others:
+        core.out.print(
+            f"The collections in metabase-sync.yaml belong to another repo, not {repo!r}.",
+            markup=False,
+        )
+        raise typer.Exit(1)
 
 
 main = core.main
