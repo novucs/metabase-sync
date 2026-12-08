@@ -201,4 +201,5 @@ def test_tag_keeps_a_ticket_until_the_card_changes(tmp_path):
     sqltag.tag(root, "repo", ticket="ASQ-2", since=base)
     assert _sql(root) == "-- mb:repo=repo ticket=ASQ-2 card=repo/health/runs\nselect 2"
     assert sqltag.ticket_of(_sql(root)) == "ASQ-2"
-    assert owner.repo_of(read_tree(root).entities[CARD].data) == "repo"
+    card = read_tree(root).entities[CARD].data
+    assert isinstance(card, Card) and owner.repo_of(card) == "repo"
