@@ -188,18 +188,20 @@ def test_tag_keeps_a_ticket_until_the_card_changes(tmp_path):
             text=True,
         ).stdout.strip()
 
-    sqltag.tag(root, "repo", ticket="ASQ-1")
-    assert _sql(root).startswith("-- mb:repo=repo ticket=ASQ-1 card=repo/health/runs\n")
+    sqltag.tag(root, "repo", ticket="PROJ-1")
+    assert _sql(root).startswith(
+        "-- mb:repo=repo ticket=PROJ-1 card=repo/health/runs\n"
+    )
     git("init", "-q")
     git("add", "-A")
     git("commit", "-qm", "base")
     base = git("rev-parse", "HEAD")
-    assert sqltag.tag(root, "repo", ticket="ASQ-2", since=base) == []
+    assert sqltag.tag(root, "repo", ticket="PROJ-2", since=base) == []
     assert sqltag.tag(root, "repo") == []
     runs = next(root.rglob("runs.yaml"))
     runs.write_text(runs.read_text().replace("select 1", "select 2"))
-    sqltag.tag(root, "repo", ticket="ASQ-2", since=base)
-    assert _sql(root) == "-- mb:repo=repo ticket=ASQ-2 card=repo/health/runs\nselect 2"
-    assert sqltag.ticket_of(_sql(root)) == "ASQ-2"
+    sqltag.tag(root, "repo", ticket="PROJ-2", since=base)
+    assert _sql(root) == "-- mb:repo=repo ticket=PROJ-2 card=repo/health/runs\nselect 2"
+    assert sqltag.ticket_of(_sql(root)) == "PROJ-2"
     card = read_tree(root).entities[CARD].data
     assert isinstance(card, Card) and owner.repo_of(card) == "repo"
