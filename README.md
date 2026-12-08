@@ -44,7 +44,11 @@ Renaming a collection is editing its `name:`; items are matched by entity id. `p
 ```bash
 mbs tag --repo sales            # first line of every native SQL card: -- mb:repo=sales card=<path>
 mbs tag --repo sales --check    # exit 2 if any card is missing it (for CI)
+mbs tag --repo sales --ticket ASQ-123 --since origin/develop
+                                # -- mb:repo=sales ticket=ASQ-123 card=<path>
 ```
+
+`--ticket` (or `METABASE_SYNC_TICKET`) goes on cards that have no ticket yet and on cards whose file changed since `--since` (or `METABASE_SYNC_SINCE`, a git ref such as the branch's merge base); every other card keeps its ticket.
 
 Warehouse query history then shows which repo and card ran each query. The tag is written into the files, so Metabase and git agree.
 

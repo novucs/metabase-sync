@@ -84,10 +84,26 @@ def preview_destroy(
 
 
 @app.command(
-    help="Set `-- mb:repo=REPO card=PATH` as the first line of every native SQL card."
+    help="Set `-- mb:repo=REPO [ticket=TICKET] card=PATH` as the first line of every native SQL card."
 )
 def tag(
     repo: Annotated[str, typer.Option("--repo", envvar="METABASE_SYNC_REPO")],
+    ticket: Annotated[
+        str | None,
+        typer.Option(
+            "--ticket",
+            envvar="METABASE_SYNC_TICKET",
+            help="Ticket for cards with none yet and cards changed since --since.",
+        ),
+    ] = None,
+    since: Annotated[
+        str | None,
+        typer.Option(
+            "--since",
+            envvar="METABASE_SYNC_SINCE",
+            help="Git ref; cards whose file changed since it take --ticket.",
+        ),
+    ] = None,
     check: Annotated[
         bool, typer.Option(help="Write nothing; exit 2 if any card needs it.")
     ] = False,
@@ -96,7 +112,7 @@ def tag(
     debug: core.Debug = False,
 ) -> None:
     root = core._start(root, verbose, debug)
-    changed = sqltag.tag(root, repo, check)
+    changed = sqltag.tag(root, repo, check, ticket or None, since or None)
     for path in changed:
         core.out.print(f"  {'needs tag' if check else 'tagged'} {path}", markup=False)
     if check and changed:

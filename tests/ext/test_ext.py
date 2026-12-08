@@ -167,3 +167,38 @@ class NotAdmin(MetabaseClient):
 
 def test_a_key_that_may_not_list_users_still_indexes():
     assert fetch_index(NotAdmin()).users == {}
+
+
+def _sql(root: Path) -> str:
+    card = read_tree(root).entities[CARD].data
+    assert isinstance(card, Card)
+    return str(card.dataset_query["stages"][0]["native"])
+
+
+def test_tag_keeps_a_ticket_until_the_card_changes(tmp_path):
+    import subprocess
+
+    root = repo(tmp_path)
+
+    def git(*a: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    sqltag.tag(root, "repo", ticket="ASQ-1")
+    assert _sql(root).startswith("-- mb:repo=repo ticket=ASQ-1 card=repo/health/runs\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    assert sqltag.tag(root, "repo", ticket="ASQ-2", since=base) == []
+    assert sqltag.tag(root, "repo") == []
+    runs = next(root.rglob("runs.yaml"))
+    runs.write_text(runs.read_text().replace("select 1", "select 2"))
+    sqltag.tag(root, "repo", ticket="ASQ-2", since=base)
+    assert _sql(root) == "-- mb:repo=repo ticket=ASQ-2 card=repo/health/runs\nselect 2"
+    assert sqltag.ticket_of(_sql(root)) == "ASQ-2"
+    assert owner.repo_of(read_tree(root).entities[CARD].data) == "repo"

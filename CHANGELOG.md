@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `init --collection NAME` looks up collections by name or entity id and writes them under `collections:`.
+- `mbs tag --ticket TICKET --since REF` adds `ticket=TICKET` to the SQL tag of cards that have none yet or whose file changed since `REF`; other cards keep their ticket.
 - `mbs owner --repo REPO` exits 1 if a SQL card in the managed collections is tagged `-- mb:repo=` for another repo, so a folder copied from another repo can't plan against that repo's collection.
 
 ### Changed
