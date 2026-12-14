@@ -69,3 +69,11 @@ def test_items_with_missing_references_are_summarised_unless_verbose(
     assert ("card 'A'" in printed) is verbose
     assert ("2 items refer to" in printed) is not verbose
     assert printed.count("warning:") == 2 - (not verbose)
+
+
+def test_version_matches_package_metadata():
+    from importlib.metadata import version
+
+    import metabase_sync
+
+    assert metabase_sync.__version__ == version("sync-metabase")

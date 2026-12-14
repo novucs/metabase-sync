@@ -59,6 +59,6 @@ When a version reaches end of life on [Metabase's support page](https://www.meta
 
 ## Releases
 
-1. Bump `version` in `pyproject.toml`, `__version__` in `src/metabase_sync/__init__.py`, and the pinned version in `examples/`.
+1. Bump `version` in `pyproject.toml` (`__version__` is read from package metadata) and the pinned version in `examples/`.
 2. Move `## [Unreleased]` in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading.
 3. Tag `vX.Y.Z` and push the tag; [`publish.yml`](.github/workflows/publish.yml) publishes to PyPI.
