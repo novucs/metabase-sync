@@ -1,4 +1,4 @@
-"""`mbs owner`: refuse collections whose SQL cards another repo tagged (`-- mb:repo=`). A dashboard
+"""`mbs owner`: refuse collections whose SQL cards another repo tagged (`/* mb:repo= */`). A dashboard
 folder copied from another repo still names that repo's collection in metabase-sync.yaml."""
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
-from metabase_sync.ext.sqltag import TAG
+from metabase_sync.ext.sqltag import split
 from metabase_sync.format.representations import CARD
 from metabase_sync.format.representations.card import Card
 from metabase_sync.metabase.client import MetabaseClient
@@ -17,8 +17,9 @@ from metabase_sync.sync.commands import connect, load_config
 def repo_of(card: Card) -> str | None:
     for stage in card.dataset_query.get("stages", []):
         sql = stage.get("native") if isinstance(stage, dict) else None
-        if isinstance(sql, str) and sql.startswith(TAG):
-            return sql[len(TAG) :].split(maxsplit=1)[0]
+        payload = split(sql)[1] if isinstance(sql, str) else None
+        if payload:
+            return payload.split(maxsplit=1)[0]
     return None
 
 

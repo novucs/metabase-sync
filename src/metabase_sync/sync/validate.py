@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from metabase_sync.errors import UnresolvedReferenceError, count
+from metabase_sync.ext import sqltag
 from metabase_sync.format import representations
 from metabase_sync.format.representations import (
     CONTAINERS,
@@ -13,6 +14,7 @@ from metabase_sync.format.representations import (
     SUBSCRIPTION,
     collection_of,
 )
+from metabase_sync.format.representations.card import Card
 from metabase_sync.format.representations.collection import Collection
 from metabase_sync.format.representations.dashboard import Dashboard
 from metabase_sync.metabase.references import DATABASE, FIELD, TABLE, walk
@@ -60,6 +62,11 @@ def validate(tree: LocalTree, scope: set[str] | None = None) -> Report:
                 report.errors.append(
                     f"{where}: {key} {ref} is a {target.kind}, expected a {kind}"
                 )
+        if isinstance(entity.data, Card):
+            for stage in entity.data.dataset_query.get("stages", []):
+                sql = stage.get("native") if isinstance(stage, dict) else None
+                if isinstance(sql, str) and (problem := sqltag.problem(sql)):
+                    report.errors.append(f"{where}: {problem}")
         if isinstance(entity.data, Dashboard):
             for nested in [*entity.data.tabs, *entity.data.dashcards]:
                 _claim(nested_ids, nested.entity_id, where, report)

@@ -84,7 +84,7 @@ def preview_destroy(
 
 
 @app.command(
-    help="Set `-- mb:repo=REPO [ticket=TICKET] card=PATH` as the first line of every native SQL card."
+    help="Set `/* mb:repo=REPO [ticket=TICKET] card=PATH */` as the last line of every native SQL card (moves the old `-- mb:repo=` first line)."
 )
 def tag(
     repo: Annotated[str, typer.Option("--repo", envvar="METABASE_SYNC_REPO")],

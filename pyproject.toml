@@ -1,6 +1,6 @@
 [project]
 name = "sync-metabase"
-version = "1.5.0"
+version = "1.6.0"
 description = "Metabase as code: export, plan, and apply collections, questions, dashboards, snippets, and subscriptions in the metabase/representations format, using the Metabase REST API."
 readme = { file = "README.md", content-type = "text/markdown" }
 authors = [{ name = "Phil Howson" }, { name = "novucs (original metabase-sync)" }]

@@ -42,15 +42,17 @@ Renaming a collection is editing its `name:`; items are matched by entity id. `p
 ### SQL repo tags
 
 ```bash
-mbs tag --repo sales            # first line of every native SQL card: -- mb:repo=sales card=<path>
+mbs tag --repo sales            # last line of every native SQL card: /* mb:repo=sales card=<path> */
 mbs tag --repo sales --check    # exit 2 if any card is missing it (for CI)
 mbs tag --repo sales --ticket PROJ-123 --since origin/develop
-                                # -- mb:repo=sales ticket=PROJ-123 card=<path>
+                                # /* mb:repo=sales ticket=PROJ-123 card=<path> */
 ```
 
 `--ticket` (or `METABASE_SYNC_TICKET`) goes on cards that have no ticket yet and on cards whose file changed since `--since` (or `METABASE_SYNC_SINCE`, a git ref such as the branch's merge base); every other card keeps its ticket.
 
 Warehouse query history then shows which repo and card ran each query. The tag is written into the files, so Metabase and git agree.
+
+The tag is the last line, after everything (a trailing `;` or `[[ ... ]]` clause included), because Snowflake drops leading comments from `QUERY_HISTORY.QUERY_TEXT` and Metabase prepends its own. It is a block comment because Metabase wraps card SQL in a subquery (nested questions, filter values), where a trailing `--` comment would swallow the closing parenthesis. `mbs tag` moves the `-- mb:repo=` first line of 1.5 and earlier to the last line, and `validate` fails on a card that still has it, has more than one tag, or has it anywhere but the last line.
 
 ### Testing
 

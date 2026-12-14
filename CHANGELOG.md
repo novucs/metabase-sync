@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 1.6.0: the SQL tag is the last line of the card, `/* mb:repo=REPO [ticket=TICKET] card=PATH */`, instead of a `-- mb:repo=` first line, so Snowflake query history keeps it. `mbs tag` moves an old first line to the end; `validate` fails until it has.
 - With `collections` set, snippets are no longer managed; set `snippets: true` in `metabase-sync.yaml` to keep them.
 
 ## [0.4.0] - 2026-11-06

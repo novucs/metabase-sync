@@ -115,7 +115,7 @@ def test_previewing_again_matches_every_item_tab_and_dashcard_by_path(tmp_path):
     assert not set(matched.values()) & set(REAL)
 
 
-def test_tag_sets_the_first_line_once(tmp_path):
+def test_tag_sets_the_last_line_once(tmp_path):
     root = repo(tmp_path)
     assert sqltag.tag(root, "repo", check=True) == [
         "collections/main/repo/health/runs.yaml"
@@ -124,7 +124,7 @@ def test_tag_sets_the_first_line_once(tmp_path):
     card = read_tree(root).entities[CARD].data
     assert isinstance(card, Card)
     sql = card.dataset_query["stages"][0]["native"]
-    assert sql == "-- mb:repo=repo card=repo/health/runs\nselect 1"
+    assert sql == "select 1\n/* mb:repo=repo card=repo/health/runs */"
     assert sqltag.tag(root, "repo", check=True) == []
 
 
@@ -189,8 +189,8 @@ def test_tag_keeps_a_ticket_until_the_card_changes(tmp_path):
         ).stdout.strip()
 
     sqltag.tag(root, "repo", ticket="PROJ-1")
-    assert _sql(root).startswith(
-        "-- mb:repo=repo ticket=PROJ-1 card=repo/health/runs\n"
+    assert _sql(root).endswith(
+        "\n/* mb:repo=repo ticket=PROJ-1 card=repo/health/runs */"
     )
     git("init", "-q")
     git("add", "-A")
@@ -199,9 +199,81 @@ def test_tag_keeps_a_ticket_until_the_card_changes(tmp_path):
     assert sqltag.tag(root, "repo", ticket="PROJ-2", since=base) == []
     assert sqltag.tag(root, "repo") == []
     runs = next(root.rglob("runs.yaml"))
+    data = yamlio.read(runs)
+    data["dataset_query"]["stages"][0]["native"] = (
+        "-- mb:repo=repo ticket=PROJ-1 card=repo/health/runs\nselect 1"
+    )
+    yamlio.write(runs, data)
+    git("commit", "-qam", "legacy header")
+    base = git("rev-parse", "HEAD")
+    for _ in range(2):  # moving the marker is no change, so the card keeps its ticket
+        sqltag.tag(root, "repo", ticket="PROJ-2", since=base)
+        assert sqltag.ticket_of(_sql(root)) == "PROJ-1"
     runs.write_text(runs.read_text().replace("select 1", "select 2"))
     sqltag.tag(root, "repo", ticket="PROJ-2", since=base)
-    assert _sql(root) == "-- mb:repo=repo ticket=PROJ-2 card=repo/health/runs\nselect 2"
+    assert (
+        _sql(root) == "select 2\n/* mb:repo=repo ticket=PROJ-2 card=repo/health/runs */"
+    )
     assert sqltag.ticket_of(_sql(root)) == "PROJ-2"
     card = read_tree(root).entities[CARD].data
     assert isinstance(card, Card) and owner.repo_of(card) == "repo"
+
+
+FOOT = "/* mb:repo=r ticket=T-1 card=c */"
+
+
+def test_the_marker_is_a_footer_after_everything():
+    cases = {
+        "select 1": "select 1",
+        "select 1;": "select 1;",
+        "select 1\n\n  \n": "select 1",
+        "select 1\nwhere 1=1\n[[ and x = {{x}} ]]": "select 1\nwhere 1=1\n[[ and x = {{x}} ]]",
+    }
+    for sql, body in cases.items():
+        assert sqltag.tagged(sql, "r ticket=T-1 card=c") == f"{body}\n{FOOT}"
+    assert sqltag.tagged("select 1\r\nfrom t\r\n", "r ticket=T-1 card=c") == (
+        f"select 1\r\nfrom t\r\n{FOOT}"
+    )
+
+
+def test_a_legacy_header_moves_to_the_footer_once():
+    legacy = "-- mb:repo=r ticket=T-1 card=c\nselect 1;\n"
+    both = f"-- mb:repo=r ticket=T-0 card=c\nselect 1;\n{FOOT}\n\n"
+    for sql in (legacy, both, f"select 1;\n{FOOT}"):
+        assert sqltag.split(sql) == ("select 1;", "r ticket=T-1 card=c")
+        assert sqltag.ticket_of(sql) == "T-1"
+        once = sqltag.tagged(sql, "r ticket=T-1 card=c")
+        assert (
+            once == f"select 1;\n{FOOT}" == sqltag.tagged(once, "r ticket=T-1 card=c")
+        )
+        assert sqltag.problem(once) is None
+    assert sqltag.split("-- mb:repo=r card=c\r\nselect 1") == ("select 1", "r card=c")
+    assert sqltag.ticket_of("select 1") is None
+
+
+def test_validate_wants_one_marker_as_the_last_line():
+    assert sqltag.problem("select 1") is None
+    assert "mb.sh tag" in str(sqltag.problem("-- mb:repo=r card=c\nselect 1"))
+    assert "mb.sh tag" in str(sqltag.problem(f"-- mb:repo=r card=c\nselect 1\n{FOOT}"))
+    assert "2 `mb:repo=` markers" in str(sqltag.problem(f"select 1\n{FOOT}\n{FOOT}"))
+    assert "last line" in str(sqltag.problem(f"select 1\n{FOOT}\nlimit 1"))
+
+
+def test_tag_migrates_a_legacy_header_and_validate_flags_it(tmp_path):
+    from metabase_sync.sync.validate import validate
+
+    root = repo(tmp_path)
+    runs = next(root.rglob("runs.yaml"))
+    data = yamlio.read(runs)
+    data["dataset_query"]["stages"][0]["native"] = (
+        "-- mb:repo=repo ticket=PROJ-1 card=x\nselect 1"
+    )
+    yamlio.write(runs, data)
+    errors = validate(read_tree(root)).errors
+    assert len(errors) == 1 and "mb.sh tag" in errors[0]
+    assert sqltag.tag(root, "repo") == ["collections/main/repo/health/runs.yaml"]
+    assert (
+        _sql(root) == "select 1\n/* mb:repo=repo ticket=PROJ-1 card=repo/health/runs */"
+    )
+    assert sqltag.tag(root, "repo", check=True) == []
+    assert validate(read_tree(root)).errors == []
