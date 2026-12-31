@@ -255,6 +255,7 @@ def test_hand_written_subscription_recipients_converge(client, mb, tmp_path):
 
 
 def test_minimal_hand_written_files_converge(client, mb, tmp_path):
+    minor, _ = client.supported_version
     rich, root = exported(client, mb, tmp_path)
     folder = path_of(root, rich.collection["entity_id"]).with_suffix("")
     model, board, tab = new_entity_id(), new_entity_id(), new_entity_id()
@@ -266,7 +267,7 @@ def test_minimal_hand_written_files_converge(client, mb, tmp_path):
             ),
             "entity_id": model,
             "type": "model",
-            "collection_preview": False,
+            **({"collection_preview": False} if minor < 66 else {}),
         },
     )
     yamlio.write(
@@ -312,6 +313,50 @@ def test_minimal_hand_written_files_converge(client, mb, tmp_path):
 
     apply(client, root)
 
+    assert_clean(client, root)
+
+
+def test_a_filter_written_with_its_dimension_converges(client, mb, tmp_path):
+    rich, root = exported(client, mb, tmp_path)
+    path = path_of(root, rich.native["entity_id"])
+    gui = yamlio.read(path_of(root, rich.gui["entity_id"]))
+    orders = gui["dataset_query"]["stages"][0]["source-table"]
+
+    def write_dimension(data):
+        stage = data["dataset_query"]["stages"][0]
+        stage["native"] = stage["native"].replace("count(*)", "count(*) AS orders")
+        tags = stage["template-tags"]
+        tags = tags.values() if isinstance(tags, dict) else tags
+        tag = next(t for t in tags if t["type"] == "dimension")
+        tag.pop("field-id", None)
+        tag["dimension"] = [
+            "field",
+            {"base-type": "type/DateTime", "effective-type": "type/DateTime"},
+            [*orders, "CREATED_AT"],
+        ]
+
+    edit(path, write_dimension)
+
+    apply(client, root)
+
+    mb.run_card_query(rich.native["id"])
+    assert_clean(client, root)
+
+
+def test_removing_a_dashboards_tabs_converges(client, mb, tmp_path):
+    rich, root = exported(client, mb, tmp_path)
+
+    def untab(data):
+        del data["tabs"]
+        for row, dashcard in enumerate(data["dashcards"]):
+            del dashcard["dashboard_tab_id"]
+            dashcard["row"] = row * 20
+
+    edit(path_of(root, rich.dashboard["entity_id"]), untab)
+
+    apply(client, root)
+
+    assert mb.get(f"/api/dashboard/{rich.dashboard['id']}")["tabs"] == []
     assert_clean(client, root)
 
 

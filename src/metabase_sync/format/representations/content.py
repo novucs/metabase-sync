@@ -18,6 +18,27 @@ def sort_keys(value: Any) -> Any:
 type SortedKeys[T] = Annotated[T, AfterValidator(sort_keys)]
 
 
+def tags_by_field_id(query: dict[str, Any]) -> dict[str, Any]:
+    stages = query.get("stages")
+    if not isinstance(stages, list):
+        return query
+    return {**query, "stages": [_stage_by_field_id(stage) for stage in stages]}
+
+
+def _stage_by_field_id(stage: Any) -> Any:
+    tags = stage.get("template-tags") if isinstance(stage, dict) else None
+    if not isinstance(tags, list):
+        return stage
+    return {**stage, "template-tags": [_tag_by_field_id(tag) for tag in tags]}
+
+
+def _tag_by_field_id(tag: Any) -> Any:
+    match tag:
+        case {"dimension": ["field", dict(), field] | ["field", field, _], **rest}:
+            return sort_keys({**rest, "field-id": field})
+    return tag
+
+
 def link_identity(settings: dict[str, Any]) -> dict[str, Any]:
     link = settings.get("link")
     if not isinstance(link, dict) or not isinstance(link.get("entity"), dict):

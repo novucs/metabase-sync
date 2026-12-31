@@ -46,7 +46,7 @@ CI runs the suite on each version in the `integration` matrix of `.github/workfl
 The Canary workflow runs the integration suite against `metabase/metabase:latest` every Monday. When Metabase releases a version:
 
 1. Add its image tag to the `integration` matrix in `ci.yml`, and its major version to `VERSIONS` in `format/api/__init__.py`, pointing at the newest package.
-2. Fix what the contract and integration tests report. A new field in the files is managed in `format/representations` or added to `LEFT_OUT`. When the API changed, add a package such as `format/api/v66` holding a full copy of each changed resource module, importing the unchanged ones from the previous package, and point the version at it.
+2. Fix what the contract and integration tests report. A new field in the files is managed in `format/representations` or added to `LEFT_OUT`. When Metabase rejects what we send, add a package such as `format/api/v66` holding a full copy of each changed resource module, importing the unchanged ones from the previous package, and point the version at it.
 3. Release.
 
 When a version reaches end of life on [Metabase's support page](https://www.metabase.com/version-support), remove it from the matrix and `VERSIONS`, and delete any package no version uses.

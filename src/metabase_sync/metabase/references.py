@@ -16,6 +16,7 @@ KEYS = {
     "card_id": CARD,
     "snippet-id": SNIPPET,
     "source-field": FIELD,
+    "field-id": FIELD,
     "fk_target_field_id": FIELD,
 }
 LINKED = {

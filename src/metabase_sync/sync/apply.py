@@ -432,10 +432,10 @@ class Executor:
             real_tab[sent.id] = match.id
             if match.entity_id and match.entity_id != tab_entity.entity_id:
                 mapping[tab_entity.entity_id] = match.entity_id
-        used = {dc.id for dc in body.dashcards if dc.id > 0}
-        remaining = [dc for dc in result.dashcards if dc.id not in used]
+        kept = {dc.id for dc in body.dashcards} & {dc.id for dc in result.dashcards}
+        remaining = [dc for dc in result.dashcards if dc.id not in kept]
         for dc_entity, sent in zip(desired.dashcards, body.dashcards, strict=True):
-            if sent.id > 0:
+            if sent.id in kept:
                 continue
             match = next(
                 (

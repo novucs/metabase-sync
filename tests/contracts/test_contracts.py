@@ -231,6 +231,7 @@ ITEMS: dict[str, Item] = {
         attachments=[Attachment(dashcard_id=DASHCARD, include_csv=True)],
     ),
 }
+IGNORED = {"collection_preview": "removed in 0.66, which ignores it"}
 CREATE, UPDATE, CONTENTS = "create", "update", "contents"
 ENDPOINTS = [(kind, e) for kind in KINDS for e in (CREATE, UPDATE)] + [
     (DASHBOARD, CONTENTS)
@@ -288,4 +289,5 @@ def test_metabase_accepts_every_field_we_send(version, kind, endpoint):
         else {**put, **_accepted(api, resource.ENDPOINT, "post")}
     )
 
-    assert _unaccepted(api, _body(resource, kind, endpoint), accepted) == []
+    unaccepted = set(_unaccepted(api, _body(resource, kind, endpoint), accepted))
+    assert unaccepted <= set(IGNORED)

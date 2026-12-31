@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from metabase_sync.errors import ValidationFailed, describe
 from metabase_sync.format.representations.card import Card
 from metabase_sync.format.representations.collection import Collection
+from metabase_sync.format.representations.content import tags_by_field_id
 from metabase_sync.format.representations.dashboard import Dashboard
 from metabase_sync.format.representations.snippet import Snippet
 from metabase_sync.format.representations.subscription import Subscription
@@ -67,6 +68,9 @@ def write(item: Item) -> dict[str, Any]:
 
 
 def comparable(item: Item) -> dict[str, Any]:
+    if isinstance(item, Card):
+        query = tags_by_field_id(item.dataset_query)
+        item = item.model_copy(update={"dataset_query": query})
     return {k: v for k, v in write(item).items() if k not in RECORDED}
 
 

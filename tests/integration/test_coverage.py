@@ -16,6 +16,8 @@ NOT_SET = {
     "Channel.details": "only Slack and webhook channels use it; tests have neither",
 }
 
+REMOVED_IN_66 = {"Card.collection_preview"}
+
 
 def _set_fields(value: Any, found: dict[str, set[str]]) -> None:
     if isinstance(value, BaseModel):
@@ -54,4 +56,6 @@ def test_the_round_trip_content_sets_every_field_we_manage(client, mb, tmp_path)
     covered = {f"{model}.{name}" for model, names in found.items() for name in names}
 
     missing = every - covered
-    assert missing == set(NOT_SET), " ".join(sorted(missing ^ set(NOT_SET)))
+    minor, _ = client.supported_version
+    not_set = set(NOT_SET) | (REMOVED_IN_66 if minor >= 66 else set())
+    assert missing == not_set, " ".join(sorted(missing ^ not_set))

@@ -10,6 +10,8 @@ from metabase_sync.format.representations import (
     SUBSCRIPTION,
 )
 from metabase_sync.format.representations.card import Card
+from metabase_sync.format.representations.dashboard import Dashboard
+from metabase_sync.format.representations.subscription import Subscription
 from metabase_sync.metabase.index import RemoteItem
 from metabase_sync.metabase.references import click_targets
 from metabase_sync.metabase.remote import Remote
@@ -55,6 +57,7 @@ def compare(
             entity, tree, remote, entity.entity_id in ambiguous, force, compared
         )
     compared.operations += link_updates(tree, compared.operations)
+    compared.operations += attachment_updates(tree, remote, compared.operations)
     return compared
 
 
@@ -177,6 +180,44 @@ def link_updates(tree: LocalTree, operations: list[Operation]) -> list[Operation
                 )
             )
     return links
+
+
+def attachment_updates(
+    tree: LocalTree, remote: Remote, operations: list[Operation]
+) -> list[Operation]:
+    written = {op.entity_id for op in operations if op.action in (CREATE, UPDATE)}
+    replaced = {
+        dashcard
+        for op in operations
+        if op.part == CONTENTS and op.action == UPDATE
+        for dashcard in _on_removed_tabs(tree, remote, op.entity_id)
+    }
+    return [
+        Operation(
+            action=UPDATE,
+            kind=entity.kind,
+            entity_id=entity.entity_id,
+            name=tree.label(entity),
+            path=str(entity.path) if entity.path else None,
+            changes=["attachments"],
+            local_hash=digest(representations.comparable(entity.data)),
+            reason="Metabase replaces the dashcards on a removed tab",
+        )
+        for entity in tree.entities.values()
+        if isinstance(entity.data, Subscription)
+        and entity.entity_id not in written
+        and replaced & {a.dashcard_id for a in entity.data.attachments}
+    ]
+
+
+def _on_removed_tabs(tree: LocalTree, remote: Remote, entity_id: str) -> set[str]:
+    entity, hit = tree.get(entity_id), remote.index.find(entity_id)
+    ours = entity.data if entity else None
+    theirs = remote.item(*hit) if hit else None
+    if not isinstance(ours, Dashboard) or not isinstance(theirs, Dashboard):
+        return set()
+    kept = {None, *(tab.entity_id for tab in ours.tabs)}
+    return {dc.entity_id for dc in theirs.dashcards if dc.tab not in kept}
 
 
 def not_kept(tree: LocalTree, remote: Remote, entity_ids: set[str]) -> list[Drift]:

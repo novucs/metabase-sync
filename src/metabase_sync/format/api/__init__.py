@@ -6,7 +6,7 @@ from metabase_sync.format.api import v58
 
 log = logging.getLogger(__name__)
 
-VERSIONS: dict[int, ModuleType] = {58: v58, 64: v58, 65: v58}
+VERSIONS: dict[int, ModuleType] = {58: v58, 64: v58, 65: v58, 66: v58}
 
 
 def for_version(minor: int, tag: str) -> ModuleType:

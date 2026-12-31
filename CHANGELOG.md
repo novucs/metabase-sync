@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support for Metabase 0.66. Files exported from 0.64 or 0.65 keep working. Metabase 0.66 no longer has `collection_preview`, so remove it from files that set it, or run `export`.
+
+### Changed
+
+- After upgrading metabase-sync, run `export` before editing files, to refresh the state file. Until then, `plan` can wrongly mark an edited or removed question with a field filter as also changed in Metabase.
+
+### Fixed
+
+- On Metabase 0.66, `apply` no longer fails with "Metabase didn't keep all of the changes" for SQL questions with field filters.
+- Removing a dashboard's tab no longer fails the same way when Metabase replaces the dashcards that were on it, and subscriptions keep their attachments.
+
 ## [0.4.3] - 2026-11-06
 
 ### Changed
