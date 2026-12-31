@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-31
+
 ### Added
 
 - Support for Metabase 0.66. Files exported from 0.64 or 0.65 keep working. Metabase 0.66 no longer has `collection_preview`, so remove it from files that set it, or run `export`.
